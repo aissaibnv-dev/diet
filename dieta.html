@@ -126,8 +126,21 @@ function scale(b){var lo=15,hi=40,pos=function(v){return(v-lo)/(hi-lo)*100},p=Ma
  return '<div style="position:relative;margin-top:24px"><div class="sc"><i style="width:14%;background:var(--yl)"></i><i style="width:26%;background:var(--gr)"></i><i style="width:20%;background:var(--yl)"></i><i style="width:40%;background:var(--rd)"></i></div><u class="mk" style="left:'+p+'%"></u></div><div style="position:relative;height:18px"><span class="tk" style="left:'+pos(18.5)+'%">18,5</span><span class="tk" style="left:'+pos(25)+'%">25</span><span class="tk" style="left:'+pos(30)+'%">30</span></div>'}
 
 /* ---- GIORNO ---- */
-function formPasto(){return '<div class="card"><h2>'+(ui.ed!=null?'Modifica':'Aggiungi')+'</h2><label>Pasto</label><select id="fp">'+PO.map(function(p){return'<option value="'+p+'">'+P[p]+'</option>'}).join('')+'</select><label>Cosa hai mangiato</label><input id="fs" list="dl-ds" autocomplete="off" placeholder="es. Pasta al pomodoro"><label>Calorie (facoltative)</label><input id="fk" inputmode="decimal" placeholder="kcal"><label>Nota</label><input id="fn"><button class="btn" id="sm">Salva</button>'+(ui.ed!=null?'<button class="btn d" id="dm">Elimina</button>':'')+'<button class="btn s" id="cm">Annulla</button><datalist id="dl-ds">'+listDs().map(function(v){return'<option value="'+esc(v)+'">'}).join('')+'</datalist></div>'}
-function fillPasto(){var x=null;if(ui.ed!=null)x=db.e.filter(function(e){return e.id===ui.ed})[0];x=x||{p:ui.pp};$('#fp').value=x.p;$('#fs').value=x.ds||'';$('#fk').value=x.k==null?'':x.k;$('#fn').value=x.n||''}
+function offK(p){var n=p.nutriments||{},k=n['energy-kcal_100g'];if(k==null&&n['energy-kj_100g']!=null)k=n['energy-kj_100g']/4.184;if(k==null&&n.energy_100g!=null)k=n.energy_100g/4.184;k=+k;return isFinite(k)&&k>0?Math.round(k):null}
+function calcOff(){var g=num($('#fg').value);if(ui.k100&&g>0)$('#fk').value=Math.round(ui.k100*g/100)}
+function offSearch(){var q=$('#fq').value.trim(),box=$('#fr');if(!q)return toast('Scrivi un nome o un codice');
+ box.innerHTML='<div class="mu" style="margin-top:8px">Cerco…</div>';
+ var bar=/^\d{8,14}$/.test(q),F='product_name,brands,nutriments,code',
+ url=bar?'https://world.openfoodfacts.org/api/v2/product/'+q+'.json?fields='+F:'https://world.openfoodfacts.org/cgi/search.pl?search_terms='+encodeURIComponent(q)+'&search_simple=1&action=process&json=1&page_size=10&lc=it&fields='+F;
+ var ctl=new AbortController(),to=setTimeout(function(){ctl.abort()},10000);
+ fetch(url,{signal:ctl.signal}).then(function(r){return r.json()}).then(function(j){clearTimeout(to);
+  var ps=bar?(j.product?[j.product]:[]):(j.products||[]);
+  ui.off=ps.map(function(p){return{n:(p.product_name||'').trim(),b:(p.brands||'').split(',')[0].trim(),k:offK(p)}}).filter(function(x){return x.n&&x.k}).slice(0,8);
+  if(!ui.off.length){box.innerHTML='<div class="mu" style="margin-top:8px">Nessun risultato con calorie. Inseriscile a mano.</div>';return}
+  box.innerHTML=ui.off.map(function(x,i){return'<button class="lk" data-of="'+i+'" style="display:block;width:100%;text-align:left;padding:9px 0;border-bottom:1px solid var(--bd)">'+esc(x.n)+(x.b?' · '+esc(x.b):'')+' <span class="mu">— '+x.k+' kcal/100 g</span></button>'}).join('')+'<div class="mu" style="font-size:10px;margin-top:6px">Dati: Open Food Facts</div>'
+ }).catch(function(){clearTimeout(to);box.innerHTML='<div class="mu" style="margin-top:8px">Ricerca non riuscita. Controlla la connessione.</div>'})}
+function formPasto(){return '<div class="card"><h2>'+(ui.ed!=null?'Modifica':'Aggiungi')+'</h2><label>Pasto</label><select id="fp">'+PO.map(function(p){return'<option value="'+p+'">'+P[p]+'</option>'}).join('')+'</select><label>Cosa hai mangiato</label><input id="fs" list="dl-ds" autocomplete="off" placeholder="es. Pasta al pomodoro"><div style="display:flex;gap:8px;margin-top:8px"><input id="fq" placeholder="Cerca prodotto o codice a barre" style="flex:1;min-width:0"><button class="btn s" id="fb" style="width:auto;margin:0;padding:0 16px">Cerca</button></div><div id="fr"></div><div id="fgw" style="display:none"><label id="fgl">Grammi</label><input id="fg" inputmode="decimal" value="100"></div><label>Calorie (facoltative)</label><input id="fk" inputmode="decimal" placeholder="kcal"><label>Nota</label><input id="fn"><button class="btn" id="sm">Salva</button>'+(ui.ed!=null?'<button class="btn d" id="dm">Elimina</button>':'')+'<button class="btn s" id="cm">Annulla</button><datalist id="dl-ds">'+listDs().map(function(v){return'<option value="'+esc(v)+'">'}).join('')+'</datalist></div>'}
+function fillPasto(){ui.k100=0;ui.off=[];var x=null;if(ui.ed!=null)x=db.e.filter(function(e){return e.id===ui.ed})[0];x=x||{p:ui.pp};$('#fp').value=x.p;$('#fs').value=x.ds||'';$('#fk').value=x.k==null?'':x.k;$('#fn').value=x.n||''}
 function renderOggi(){var its=itemsOf(cur),tot=kcalOf(cur),has=its.some(function(e){return e.k!==''&&e.k!=null}),g=db.a[cur]||0,S=db.s,h='';
  h+='<div class="nav"><button class="ib" data-d="-1">‹</button><b>'+lab(cur)+'</b><button class="ib" data-d="1">›</button></div>';
  h+='<div class="card"><div class="mu">'+(has?'Calorie registrate':'Voci registrate')+'</div><div class="big">'+(has?nf(tot,0):its.length)+(has?' <span style="font-size:20px;color:var(--mu)">kcal</span>':'')+'</div>';
@@ -225,7 +238,7 @@ function dl(name,type,bytes){
  setTimeout(function(){URL.revokeObjectURL(u)},60000);toast('File pronto: controlla i Download');
 }
 document.addEventListener('click',function(e){
- var t=e.target.closest('[data-t],[data-d],[data-w],[data-np],[data-ee],[data-aq],[data-dw],[data-mo],[data-gy],button')||e.target,d=t.dataset||{};
+ var t=e.target.closest('[data-t],[data-d],[data-w],[data-np],[data-ee],[data-aq],[data-dw],[data-mo],[data-gy],[data-of],button')||e.target,d=t.dataset||{};
  if(d.t)return tab(d.t);
  if(d.d){cur=fromDn(dn(cur)+ +d.d);ui.form=false;return renderOggi()}
  if(d.w){ui.wk=fromDn(dn(ui.wk||cur)+7*+d.w);return renderSett()}
@@ -245,6 +258,8 @@ document.addEventListener('click',function(e){
   db.e=db.e.filter(function(y){return y.id!==x.id});db.e.push(x);save();ui.form=false;ui.ed=null;renderOggi();return toast('Salvato ✓')}
  if(t.id==='sw'){var v=num($('#pw').value);if(v===''){delete db.w[cur];save();return toast('Peso rimosso')}if(!(v>20&&v<400))return toast('Controlla il peso');db.w[cur]=Math.round(v*10)/10;save();return toast('Peso salvato ✓')}
  if(t.id==='ss'){var k=num($('#s1').value),a=num($('#s2').value),m=num($('#s3').value),p=num($('#s4').value),cf=num($('#s5').value);if(!(m>0))return toast('Controlla i millilitri');db.s={kcal:k===''||isNaN(k)?'':k,acq:a===''||isNaN(a)?'':a,ml:m,pw:p===''||isNaN(p)?'':p,cf:cf===''||isNaN(cf)?'':cf,h:db.s.h};save();return toast('Obiettivi salvati ✓')}
+ if(t.id==='fb')return offSearch();
+ if(d.of!=null){var x=(ui.off||[])[+d.of];if(!x)return;ui.k100=x.k;$('#fs').value=x.n+(x.b?' ('+x.b+')':'');$('#fgw').style.display='block';$('#fgl').textContent='Grammi ('+x.k+' kcal ogni 100 g)';$('#fg').value=100;calcOff();$('#fr').innerHTML='';return}
  if(t.id==='uw'){var u='scriptable:///run?scriptName='+encodeURIComponent('Dieta Widget')+'&data='+encodeURIComponent(JSON.stringify(widgetPayload())),a=document.createElement('a');a.href=u;document.body.appendChild(a);a.click();a.remove();toast('Apro Scriptable…');return}
  if(t.id==='ex')return dl('backup_dieta_'+today()+'.json','application/json',new Uint8Array(new TextEncoder().encode(JSON.stringify(db))));
  if(t.id==='im')return $('#fi2').click();
@@ -260,4 +275,6 @@ var lt=today();
 function tick(){var t=today();if(t!==lt){if(cur===lt)cur=t;lt=t;render()}}
 setInterval(tick,30000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)tick()});
+document.addEventListener('input',function(e){if(e.target.id==='fg')calcOff()});
+document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.id==='fq'){e.preventDefault();offSearch()}});
 </script></body></html>
